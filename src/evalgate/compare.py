@@ -81,8 +81,13 @@ def drop_p_value(differences: np.ndarray, rng: np.random.Generator) -> float:
 def interval(
     differences: np.ndarray, rng: np.random.Generator, alpha: float
 ) -> tuple[float, float]:
-    """Two-sided percentile bootstrap over cases."""
-    picks = rng.integers(differences.size, size=(RESAMPLES, differences.size))
-    means = differences[picks].mean(axis=1)
+    """Two-sided percentile bootstrap over cases.
+
+    One imaginary case that broke and one that was fixed are added. Without them, a suite where
+    nothing changed would give an interval of zero width, however few cases it has.
+    """
+    padded = np.append(differences, [-1.0, 1.0])
+    picks = rng.integers(padded.size, size=(RESAMPLES, padded.size))
+    means = padded[picks].mean(axis=1)
     low, high = np.quantile(means, [alpha / 2, 1 - alpha / 2])
     return float(low), float(high)

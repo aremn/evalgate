@@ -3,12 +3,16 @@
 Each case gets its own pass probability, because real suites mix easy and hard cases.
 """
 
+import itertools
+from concurrent.futures import ProcessPoolExecutor
+
 import numpy as np
 
 from evalgate.compare import Verdict, compare
 from evalgate.runner import CaseResult, RunResult, Trial
 
 SIMULATIONS = 300
+TRIALS = 5
 PASSED, FAILED = Trial(failures=[]), Trial(failures=["x"])
 
 
@@ -21,26 +25,31 @@ def simulate(rng: np.random.Generator, rates: np.ndarray, trials: int) -> RunRes
     return RunResult(suite_hash="simulated", cases=cases)
 
 
-def main() -> None:
+def row(scenario: tuple[float, int, float]) -> str:
+    average, cases, drop = scenario
     rng = np.random.default_rng(1)
-    print("| Cases | Trials | True drop | Regression | Inconclusive | Pass | Naive rule |")
+    verdicts, naive = [], 0
+    for _ in range(SIMULATIONS):
+        rates = rng.beta(10 * average, 10 * (1 - average), size=cases)
+        before = simulate(rng, rates, TRIALS)
+        after = simulate(rng, rates * (1 - drop / average), TRIALS)
+        result = compare(before, after)
+        verdicts.append(result.verdict)
+        naive += result.difference < 0
+    share = {verdict: verdicts.count(verdict) / SIMULATIONS for verdict in Verdict}
+    return (
+        f"| {average:.0%} | {cases} | {drop:.0%} | {share[Verdict.REGRESSION]:.0%} "
+        f"| {share[Verdict.INCONCLUSIVE]:.0%} | {share[Verdict.PASS]:.0%} "
+        f"| {naive / SIMULATIONS:.0%} |"
+    )
+
+
+def main() -> None:
+    print("| Pass rate | Cases | True drop | Regression | Inconclusive | Pass | Naive rule |")
     print("| --- | --- | --- | --- | --- | --- | --- |")
-    for cases, trials in ((20, 5), (50, 5), (100, 5)):
-        for drop in (0.0, 0.05, 0.10, 0.20):
-            verdicts, naive = [], 0
-            for _ in range(SIMULATIONS):
-                rates = rng.beta(8, 2, size=cases)  # 80% on average
-                before = simulate(rng, rates, trials)
-                after = simulate(rng, rates * (1 - drop / 0.8), trials)
-                result = compare(before, after)
-                verdicts.append(result.verdict)
-                naive += result.difference < 0
-            shares = [verdicts.count(v) / SIMULATIONS for v in Verdict]
-            passed, regression, inconclusive = shares
-            print(
-                f"| {cases} | {trials} | {drop:.0%} | {regression:.0%} | {inconclusive:.0%} "
-                f"| {passed:.0%} | {naive / SIMULATIONS:.0%} |"
-            )
+    scenarios = itertools.product((0.8, 0.98), (25, 50, 100, 200), (0.0, 0.05, 0.10))
+    with ProcessPoolExecutor(max_workers=4) as pool:
+        print(*pool.map(row, scenarios), sep="\n")
 
 
 if __name__ == "__main__":

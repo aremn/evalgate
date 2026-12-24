@@ -21,9 +21,14 @@ def run(*passes, trials=5, critical=False, suite="s"):
     return RunResult(suite_hash=suite, cases=cases)
 
 
-def test_equal_runs_pass():
-    result = compare(run(5, 5, 3, 5), run(5, 5, 3, 5))
+def test_equal_runs_pass_only_if_the_suite_is_large_enough():
+    large = run(*[5] * 80)
+    result = compare(large, large)
     assert (result.verdict, result.difference, result.p_value) == (Verdict.PASS, 0, 1)
+    small = run(*[5] * 24)
+    result = compare(small, small)
+    assert result.verdict is Verdict.INCONCLUSIVE
+    assert result.low < -0.05
 
 
 def test_consistent_drop_is_a_regression():
@@ -48,7 +53,7 @@ def test_one_very_bad_case_is_not_enough_evidence_unless_it_is_critical():
 
 
 def test_improvement_passes():
-    assert compare(run(*[3] * 10), run(*[5] * 10)).verdict is Verdict.PASS
+    assert compare(run(*[3] * 20), run(*[5] * 20)).verdict is Verdict.PASS
 
 
 def test_same_runs_always_get_the_same_result():

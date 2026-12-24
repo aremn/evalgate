@@ -92,7 +92,8 @@ def test_command_line_finds_the_regression_in_the_example(tmp_path):
         assert ran.returncode == 0, ran.stderr
 
     baseline, candidate = str(tmp_path / "1.json"), str(tmp_path / "2.json")
-    assert evalgate("compare", baseline, baseline).returncode == 0
+    assert evalgate("compare", baseline, baseline).returncode == 3  # ten cases are too few
+    assert evalgate("compare", baseline, baseline, "--max-drop", "0.3").returncode == 0
     result = evalgate("compare", baseline, candidate)
     assert result.returncode == 1, result.stderr
     assert "get_order was not called" in result.stdout

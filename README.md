@@ -29,7 +29,7 @@ uv run evalgate compare runs/v1.json runs/v2.json
 Version 2 of the example agent refunds orders without looking at them first. Its answers read the
 same, but the comparison exits with 1:
 
-> Pass rate change: **-50.0%** (95% interval -80.0% to -20.0%, p = 0.031, 10 cases)
+> Pass rate change: **-50.0%** (95% interval -75.0% to -8.3%, p = 0.031, 10 cases)
 >
 > | Case | Baseline | Candidate | Example failure |
 > | --- | --- | --- | --- |
@@ -74,28 +74,44 @@ the case is the unit, and each case is compared with itself.
 
 - **Is it worse?** A one-sided sign-flip test. If both versions were equal, swapping them within a
   case would only change the sign of its difference.
-- **How much worse could it be?** A bootstrap interval over cases, compared with `--max-drop`.
+- **How much worse could it be?** A bootstrap interval over cases, compared with `--max-drop`. Two
+  imaginary cases are added, one broken and one fixed. Without them, a suite where every case passes
+  would give a zero-width interval and a confident `pass` from only a few cases.
 
-I measured the error rates on simulated agents with a known quality: 300 comparisons per row, an
-average pass rate of 80%, five trials per case. "Naive" fails whenever the pass rate is lower.
+I measured the error rates on simulated agents with a known quality: 300 comparisons per row, five
+trials per case. "Naive" fails whenever the pass rate is lower.
 
-| Cases | Trials | True drop | Regression | Inconclusive | Pass | Naive rule |
+| Pass rate | Cases | True drop | Regression | Inconclusive | Pass | Naive rule |
 | --- | --- | --- | --- | --- | --- | --- |
-| 20 | 5 | 0% | 3% | 74% | 23% | 47% |
-| 20 | 5 | 5% | 20% | 77% | 4% | 82% |
-| 20 | 5 | 10% | 45% | 55% | 0% | 94% |
-| 20 | 5 | 20% | 92% | 8% | 0% | 100% |
-| 50 | 5 | 0% | 4% | 62% | 34% | 53% |
-| 50 | 5 | 5% | 32% | 64% | 4% | 90% |
-| 50 | 5 | 10% | 81% | 19% | 0% | 100% |
-| 50 | 5 | 20% | 100% | 0% | 0% | 100% |
-| 100 | 5 | 0% | 3% | 36% | 61% | 43% |
-| 100 | 5 | 5% | 60% | 37% | 3% | 98% |
-| 100 | 5 | 10% | 97% | 3% | 0% | 100% |
-| 100 | 5 | 20% | 100% | 0% | 0% | 100% |
+| 80% | 25 | 0% | 4% | 92% | 4% | 53% |
+| 80% | 25 | 5% | 23% | 77% | 0% | 87% |
+| 80% | 25 | 10% | 52% | 48% | 0% | 97% |
+| 80% | 50 | 0% | 6% | 79% | 15% | 54% |
+| 80% | 50 | 5% | 42% | 57% | 1% | 95% |
+| 80% | 50 | 10% | 85% | 15% | 0% | 100% |
+| 80% | 100 | 0% | 4% | 52% | 44% | 50% |
+| 80% | 100 | 5% | 60% | 38% | 2% | 97% |
+| 80% | 100 | 10% | 97% | 3% | 0% | 100% |
+| 80% | 200 | 0% | 6% | 17% | 77% | 49% |
+| 80% | 200 | 5% | 88% | 10% | 2% | 100% |
+| 80% | 200 | 10% | 100% | 0% | 0% | 100% |
+| 98% | 25 | 0% | 1% | 99% | 0% | 46% |
+| 98% | 25 | 5% | 51% | 49% | 0% | 98% |
+| 98% | 25 | 10% | 93% | 7% | 0% | 100% |
+| 98% | 50 | 0% | 3% | 75% | 22% | 47% |
+| 98% | 50 | 5% | 86% | 14% | 0% | 100% |
+| 98% | 50 | 10% | 100% | 0% | 0% | 100% |
+| 98% | 100 | 0% | 2% | 1% | 97% | 49% |
+| 98% | 100 | 5% | 99% | 1% | 0% | 100% |
+| 98% | 100 | 10% | 100% | 0% | 0% | 100% |
+| 98% | 200 | 0% | 3% | 0% | 97% | 45% |
+| 98% | 200 | 5% | 100% | 0% | 0% | 100% |
+| 98% | 200 | 10% | 100% | 0% | 0% | 100% |
 
-False alarms were 3-4%, under the 5% the test is set to. The price is visible too: 20 cases cannot
-reliably detect a 10-point drop. Reproduce the table with `uv run python scripts/calibrate.py`.
+False alarms were 1-6%, which fits the 5% the test is set to with this many comparisons. The cost
+is suite size: a good agent needs about 100 cases to get a confident `pass`. With 25 cases, a
+10-point drop in an 80% agent is missed about half the time, but it is reported as `inconclusive`,
+not as `pass`. Reproduce the table with `uv run python scripts/calibrate.py`.
 
 ## Limits
 
