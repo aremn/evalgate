@@ -2,13 +2,15 @@ import asyncio
 import subprocess
 import sys
 import time
+from datetime import date
 from pathlib import Path
 
 import pytest
+import yaml
 from pydantic import ValidationError
 
 from evalgate.runner import run_suite
-from evalgate.suite import Reply, Suite
+from evalgate.suite import Reply, Suite, load_suite
 
 EXAMPLES = Path(__file__).parent.parent / "examples"
 
@@ -54,6 +56,8 @@ async def test_broken_agent_is_a_failed_trial(code, failure):
         ({"type": "matches", "pattern": r"order \d+"}, True),
         ({"type": "calls", "tool": "get", "arguments": {"id": 7}}, True),
         ({"type": "calls", "tool": "get", "arguments": {"id": 8}}, False),
+        ({"type": "calls", "tool": "get", "arguments": {"full": True}}, True),
+        ({"type": "calls", "tool": "get", "arguments": {"full": 1}}, False),
         ({"type": "never_calls", "tool": "refund"}, True),
         ({"type": "never_calls", "tool": "get"}, False),
     ],
@@ -74,6 +78,7 @@ def test_checks(check, passed):
         {"checks": []},
         {"checks": [{"type": "matches", "pattern": "("}]},
         {"checks": [{"type": "contains", "txt": "typo"}]},
+        {"checks": [{"type": "calls", "tool": "get", "arguments": {"day": date(2026, 12, 24)}}]},
     ],
 )
 def test_mistakes_in_a_suite_are_rejected(case):
@@ -147,3 +152,14 @@ def test_command_line_finds_the_regression_in_the_example(tmp_path):
     result = evalgate("compare", baseline, candidate)
     assert result.returncode == 1, result.stderr
     assert "get_order was not called" in result.stdout
+
+
+def test_a_repeated_key_does_not_replace_the_first_one(tmp_path):
+    path = tmp_path / "suite.yaml"
+    path.write_text(
+        "cases:\n"
+        "  - {id: a, input: x, checks: [{type: never_calls, tool: refund}],"
+        " checks: [{type: contains, text: ok}]}\n"
+    )
+    with pytest.raises(yaml.YAMLError, match="repeated keys.*checks"):
+        load_suite(path)

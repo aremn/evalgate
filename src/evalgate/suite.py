@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator, model_validator
 
 
 class Strict(BaseModel):
@@ -68,11 +68,14 @@ class Calls(Strict):
 
     type: Literal["calls"]
     tool: str
-    arguments: dict[str, Any] = {}
+    arguments: dict[str, JsonValue] = {}  # YAML also has dates, which no agent can send
 
     def failure(self, reply: Reply) -> str | None:
         for call in reply.tool_calls:
-            if call.name == self.tool and self.arguments.items() <= call.arguments.items():
+            if call.name == self.tool and all(
+                name in call.arguments and _same(value, call.arguments[name])
+                for name, value in self.arguments.items()
+            ):
                 return None
         return f"{self.tool} was not called with {self.arguments}"
 
@@ -120,5 +123,25 @@ class Suite(Strict):
         return self
 
 
+def _same(a: Any, b: Any) -> bool:
+    """Equal as JSON. In Python, true equals 1."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_same(a[key], b[key]) for key in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(map(_same, a, b))
+    return isinstance(a, bool) == isinstance(b, bool) and a == b
+
+
+class _Loader(yaml.SafeLoader):
+    """Without this, the second `checks` of a case would silently replace the first."""
+
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Any, Any]:
+        keys = [key.value for key, _ in node.value]
+        if repeated := {key for key in keys if keys.count(key) > 1}:
+            problem = f"repeated keys: {', '.join(sorted(repeated))}"
+            raise yaml.MarkedYAMLError(problem=problem, problem_mark=node.start_mark)
+        return super().construct_mapping(node, deep)
+
+
 def load_suite(path: Path) -> Suite:
-    return Suite.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+    return Suite.model_validate(yaml.load(path.read_text(encoding="utf-8"), _Loader))

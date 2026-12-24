@@ -44,6 +44,9 @@ def compare(
     if baseline.suite_hash != candidate.suite_hash:
         raise ValueError("The runs used different suites. Run the baseline again.")
 
+    if [c.id for c in baseline.cases] != [c.id for c in candidate.cases]:
+        raise ValueError("The runs have different cases. Run the baseline again.")
+
     if [len(c.trials) for c in baseline.cases] != [len(c.trials) for c in candidate.cases]:
         # With 1 trial against 5, the same agent would look worse far more often than alpha.
         raise ValueError("The runs used different numbers of trials. Run the baseline again.")

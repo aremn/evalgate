@@ -3,8 +3,10 @@
 set -euo pipefail
 
 environment="$RUNNER_TEMP/evalgate"
-run="$RUNNER_TEMP/evalgate-run.json"
-report="$RUNNER_TEMP/evalgate-report.md"
+# A job may use the action several times, and each run may become a baseline.
+results=$(mktemp -d "$RUNNER_TEMP/evalgate-run-XXXXXX")
+run="$results/run.json"
+report="$results/report.md"
 
 # evalgate gets its own environment and is called by path. `uv run` would put its Python first in
 # PATH, and the agent would start without its own packages.

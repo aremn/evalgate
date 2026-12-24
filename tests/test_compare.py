@@ -76,3 +76,10 @@ def test_report_escapes_table_syntax():
     text = markdown(compare(run(5, 5), after), after)
     assert "| c1 | 100% | 20% | wrong\\| answer |" in text
     assert "| c0 |" not in text
+
+
+def test_runs_with_different_cases_are_not_compared():
+    other = run(5, 5)
+    other.cases[1].id = "renamed"
+    with pytest.raises(ValueError, match="different cases"):
+        compare(run(5, 5), other)

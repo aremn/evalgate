@@ -25,6 +25,10 @@ def simulate(rng: np.random.Generator, rates: np.ndarray, trials: int) -> RunRes
     return RunResult(suite_hash="simulated", cases=cases)
 
 
+def passes(run: RunResult) -> int:
+    return sum(trial.passed for case in run.cases for trial in case.trials)
+
+
 def row(scenario: tuple[float, int, float]) -> str:
     average, cases, drop = scenario
     rng = np.random.default_rng(1)
@@ -35,7 +39,7 @@ def row(scenario: tuple[float, int, float]) -> str:
         after = simulate(rng, rates * (1 - drop / average), TRIALS)
         result = compare(before, after)
         verdicts.append(result.verdict)
-        naive += result.difference < 0
+        naive += passes(after) < passes(before)
     share = {verdict: verdicts.count(verdict) / SIMULATIONS for verdict in Verdict}
     return (
         f"| {average:.0%} | {cases} | {drop:.0%} | {share[Verdict.REGRESSION]:.0%} "
