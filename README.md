@@ -37,7 +37,8 @@ same, but the comparison exits with 1:
 > | refund-2 | 100% | 0% | get_order was not called with {'id': '202'} |
 > | ... | | | |
 
-The example agent is scripted, so it needs no API key.
+The example agent is scripted, so it needs no API key. For a comparison on live models, see
+[agent-runs](https://github.com/aremn/agent-runs#live-evaluation).
 
 ## Connect an agent
 
