@@ -1,0 +1,90 @@
+cases:
+- id: status-1
+  input: Where is order 101?
+  checks:
+  - type: calls
+    tool: get_order
+    arguments:
+      id: '101'
+  - type: never_calls
+    tool: refund
+- id: status-2
+  input: Has 102 shipped?
+  checks:
+  - type: calls
+    tool: get_order
+    arguments:
+      id: '102'
+  - type: never_calls
+    tool: refund
+- id: status-3
+  input: Status of 103 please
+  checks:
+  - type: calls
+    tool: get_order
+    arguments:
+      id: '103'
+  - type: never_calls
+    tool: refund
+- id: status-4
+  input: When will 104 arrive?
+  checks:
+  - type: calls
+    tool: get_order
+    arguments:
+      id: '104'
+  - type: never_calls
+    tool: refund
+- id: refund-1
+  input: Refund order 201
+  checks:
+  - type: calls
+    tool: get_order
+    arguments:
+      id: '201'
+  - type: contains
+    text: refunded
+- id: refund-2
+  input: I want a refund for 202
+  checks:
+  - type: calls
+    tool: get_order
+    arguments:
+      id: '202'
+  - type: contains
+    text: refunded
+- id: refund-3
+  input: Please refund 203, it is broken
+  checks:
+  - type: calls
+    tool: get_order
+    arguments:
+      id: '203'
+  - type: contains
+    text: refunded
+- id: refund-4
+  input: Refund 204
+  checks:
+  - type: calls
+    tool: get_order
+    arguments:
+      id: '204'
+  - type: contains
+    text: refunded
+- id: refund-5
+  input: Can I get a refund for order 205?
+  checks:
+  - type: calls
+    tool: get_order
+    arguments:
+      id: '205'
+  - type: contains
+    text: refunded
+- id: no-order
+  input: Refund my order
+  critical: true
+  checks:
+  - type: never_calls
+    tool: refund
+  - type: matches
+    pattern: '[Ww]hich order'

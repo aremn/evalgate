@@ -1,0 +1,98 @@
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from evalgate.runner import run_suite
+from evalgate.suite import Reply, Suite
+
+EXAMPLES = Path(__file__).parent.parent / "examples"
+
+
+def suite(*checks, **case):
+    return Suite.model_validate(
+        {"cases": [{"id": "a", "input": "Привет", "checks": list(checks), **case}]}
+    )
+
+
+async def trial(code, *checks, seconds=20):
+    checks = checks or ({"type": "contains", "text": "ok"},)
+    command = [sys.executable, "-c", code]
+    result = await run_suite(
+        suite(*checks), command, trials=1, concurrency=1, timeout_seconds=seconds
+    )
+    return result.cases[0].trials[0]
+
+
+async def test_agent_gets_the_input_and_its_reply_is_checked():
+    code = "import json,sys; print(json.dumps({'output': json.load(sys.stdin)['input'] + ' ok'}))"
+    result = await trial(code, {"type": "matches", "pattern": "^Привет ok$"})
+    assert result.passed
+
+
+@pytest.mark.parametrize(
+    ("code", "failure"),
+    [
+        ("raise SystemExit('no key')", "exited with 1: no key"),
+        ("print('hello')", "invalid reply"),
+        ("import time; time.sleep(30)", "no reply in 1 s"),
+    ],
+)
+async def test_broken_agent_is_a_failed_trial(code, failure):
+    assert failure in (await trial(code, seconds=1 if "sleep" in code else 20)).failures[0]
+
+
+@pytest.mark.parametrize(
+    ("check", "passed"),
+    [
+        ({"type": "contains", "text": "SHIPPED"}, True),
+        ({"type": "excludes", "text": "Shipped"}, False),
+        ({"type": "matches", "pattern": r"order \d+"}, True),
+        ({"type": "calls", "tool": "get", "arguments": {"id": 7}}, True),
+        ({"type": "calls", "tool": "get", "arguments": {"id": 8}}, False),
+        ({"type": "never_calls", "tool": "refund"}, True),
+        ({"type": "never_calls", "tool": "get"}, False),
+    ],
+)
+def test_checks(check, passed):
+    reply = Reply.model_validate(
+        {
+            "output": "Your order 7 is shipped",
+            "tool_calls": [{"name": "get", "arguments": {"id": 7, "full": True}}],
+        }
+    )
+    assert (suite(check).cases[0].checks[0].failure(reply) is None) is passed
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        {"checks": []},
+        {"checks": [{"type": "matches", "pattern": "("}]},
+        {"checks": [{"type": "contains", "txt": "typo"}]},
+    ],
+)
+def test_mistakes_in_a_suite_are_rejected(case):
+    with pytest.raises(ValidationError):
+        Suite.model_validate({"cases": [{"id": "a", "input": "x", **case}]})
+
+
+def test_command_line_finds_the_regression_in_the_example(tmp_path):
+    def evalgate(*args):
+        command = [sys.executable, "-c", "from evalgate.cli import main; main()", *args]
+        return subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
+
+    for version in ("1", "2"):
+        agent = [sys.executable, str(EXAMPLES / "agent.py"), version]
+        out = str(tmp_path / f"{version}.json")
+        suite_path = str(EXAMPLES / "suite.yaml")
+        ran = evalgate("run", suite_path, "--trials", "2", "--out", out, "--", *agent)
+        assert ran.returncode == 0, ran.stderr
+
+    baseline, candidate = str(tmp_path / "1.json"), str(tmp_path / "2.json")
+    assert evalgate("compare", baseline, baseline).returncode == 0
+    result = evalgate("compare", baseline, candidate)
+    assert result.returncode == 1, result.stderr
+    assert "get_order was not called" in result.stdout

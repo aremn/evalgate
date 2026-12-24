@@ -1,0 +1,27 @@
+[project]
+name = "evalgate"
+version = "0.1.0"
+description = "Catches LLM agent regressions in CI without failing on random noise."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = ["numpy>=2", "pydantic>=2.10", "pyyaml>=6"]
+
+[project.scripts]
+evalgate = "evalgate.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8.3", "pytest-asyncio>=0.25", "ruff>=0.9"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC"]
