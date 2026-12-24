@@ -1,0 +1,55 @@
+name: evalgate
+description: Catches LLM agent regressions in CI without failing on random noise.
+
+inputs:
+  suite:
+    description: Path of the YAML suite.
+    required: true
+  baseline:
+    description: Path of the run to compare with, made by `evalgate run`.
+    required: true
+  command:
+    description: Shell command that starts the agent.
+    required: true
+  trials:
+    description: Runs per case. Must be the same as in the baseline.
+    default: "5"
+  concurrency:
+    description: How many agents run at the same time.
+    default: "8"
+  timeout:
+    description: Seconds per trial.
+    default: "60"
+  max-drop:
+    description: The largest drop of the pass rate that is acceptable, from 0 to 1.
+    default: "0.05"
+  fail-on-inconclusive:
+    description: Fail also when the suite is too small to tell. Otherwise it is a warning.
+    default: "false"
+
+outputs:
+  verdict:
+    description: pass, regression or inconclusive.
+    value: ${{ steps.gate.outputs.verdict }}
+  run:
+    description: Path of the new run. Save it as the next baseline.
+    value: ${{ steps.gate.outputs.run }}
+
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v5
+      with:
+        enable-cache: false
+    - id: gate
+      shell: bash
+      env:
+        SUITE: ${{ inputs.suite }}
+        BASELINE: ${{ inputs.baseline }}
+        COMMAND: ${{ inputs.command }}
+        TRIALS: ${{ inputs.trials }}
+        CONCURRENCY: ${{ inputs.concurrency }}
+        TIMEOUT: ${{ inputs.timeout }}
+        MAX_DROP: ${{ inputs.max-drop }}
+        FAIL_ON_INCONCLUSIVE: ${{ inputs.fail-on-inconclusive }}
+      run: '"$GITHUB_ACTION_PATH/scripts/gate.sh"'

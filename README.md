@@ -42,6 +42,23 @@ same, but the comparison exits with 1:
 The example agent is scripted, so it needs no API key. For a comparison on live models, see
 [agent-runs](https://github.com/aremn/agent-runs#live-evaluation).
 
+## Use it in GitHub Actions
+
+```yaml
+- uses: aremn/evalgate@main
+  with:
+    suite: evals/suite.yaml
+    baseline: evals/baseline.json
+    command: python agent.py
+  env:
+    OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+```
+
+The report goes to the job summary. A regression fails the job. `inconclusive` is a warning, unless
+you set `fail-on-inconclusive: true`. The output `run` is the path of the new run, which you can
+commit as the next baseline. [`action.yml`](action.yml) lists all inputs, and
+[CI of this repository](.github/workflows/ci.yml) uses the action on both versions of the example.
+
 ## Connect an agent
 
 The agent is any command. It reads `{"input": "..."}` from stdin and prints its reply:

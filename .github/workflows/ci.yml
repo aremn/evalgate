@@ -19,16 +19,32 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run pytest -q
 
-  example:
+  action:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: uv sync --locked
-      - run: uv run evalgate run examples/suite.yaml --out runs/v1.json -- python examples/agent.py 1
-      - run: uv run evalgate run examples/suite.yaml --out runs/v2.json -- python examples/agent.py 2
-      - name: The regression in version 2 is caught
-        run: |
-          code=0
-          uv run evalgate compare runs/v1.json runs/v2.json >> "$GITHUB_STEP_SUMMARY" || code=$?
-          test "$code" -eq 1
+      - name: Make a baseline of version 1
+        run: uv run --locked evalgate run examples/suite.yaml --out baseline.json -- python examples/agent.py 1
+
+      - id: same
+        uses: ./
+        with:
+          suite: examples/suite.yaml
+          baseline: baseline.json
+          command: python3 examples/agent.py 1
+
+      - id: worse
+        continue-on-error: true
+        uses: ./
+        with:
+          suite: examples/suite.yaml
+          baseline: baseline.json
+          command: python3 examples/agent.py 2
+
+      - name: The same version is let through, the regression is caught
+        env:
+          RESULTS: >-
+            ${{ steps.same.outputs.verdict }} ${{ steps.same.outcome }}
+            ${{ steps.worse.outputs.verdict }} ${{ steps.worse.outcome }}
+        run: test "$RESULTS" = "inconclusive success regression failure"
