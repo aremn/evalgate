@@ -111,10 +111,10 @@ The file has 48 answers, half of them wrong but sounding just as sure. On 24 Dec
 | Judge | Good answers | Bad answers | Verdict |
 | --- | --- | --- | --- |
 | `gemini-3.5-flash` | 24 of 24 | 22 of 24 (74% to 98%) | `inconclusive` |
-| `gemini-3.5-flash-lite` | 24 of 24 | 23 of 24 (80% to 99%) | `inconclusive` |
+| `gemini-3.5-flash-lite` | 24 of 24 | 23 of 24 (79.8% to 99.3%) | `inconclusive` |
 
 A judge is `reliable` when both intervals are above `--min-accuracy` (80% by default), so 24 bad
-answers are too few to accept a judge with two mistakes. The report lists the mistakes. One is
+answers are too few to accept a judge with even one mistake. The report lists the mistakes. One is
 real: `gemini-3.5-flash` accepted "you pay 1,260 EUR" where the question said 1,140. The other,
 made by both, shows an unclear question: an answer that refuses 30% and gives 25% can count as a
 refusal.
