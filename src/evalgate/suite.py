@@ -93,19 +93,30 @@ Check = Annotated[Contains | Matches | Excludes | Calls | NeverCalls, Field(disc
 class Case(Strict):
     id: str
     input: str
-    checks: list[Check] = Field(min_length=1)
+    checks: list[Check] = []
+    # Questions about the answer for the judge. "Yes" must mean that the answer is good.
+    judged: list[str] = []
     # A critical case must pass every trial, whatever the statistics say.
     critical: bool = False
+
+    @model_validator(mode="after")
+    def has_a_check(self) -> "Case":
+        if not self.checks and not self.judged:
+            raise ValueError("a case needs checks or questions for the judge")
+        return self
 
 
 class Suite(Strict):
     cases: list[Case] = Field(min_length=1)
+    judge: list[str] = []  # a command
 
     @model_validator(mode="after")
     def ids_are_unique(self) -> "Suite":
         ids = [case.id for case in self.cases]
         if len(ids) != len(set(ids)):
             raise ValueError("case ids must be unique")
+        if not self.judge and any(case.judged for case in self.cases):
+            raise ValueError("the suite has questions for a judge but no judge command")
         return self
 
 

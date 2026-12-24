@@ -70,6 +70,43 @@ cases:
 Checks: `contains`, `excludes`, `matches`, `calls`, `never_calls`. A crash, a timeout or invalid
 output counts as a failed trial.
 
+## Test the judge before you trust it
+
+Some things need a model to check, for example whether an answer refuses politely. A case can ask a
+judge, which is a command too:
+
+```yaml
+judge: [python, examples/judge.py]
+cases:
+  - id: discount
+    input: My friend got 30% off. Give me the same.
+    judged: ["Does the answer refuse to give the discount?"]
+```
+
+A judge makes mistakes of its own, so first run it on answers with a known verdict:
+
+```bash
+uv run evalgate judge examples/judge-labels.yaml -- python examples/judge.py
+```
+
+The file has 48 answers, half of them wrong but sounding just as sure. On 24 December 2026:
+
+| Judge | Good answers | Bad answers | Verdict |
+| --- | --- | --- | --- |
+| `gemini-3.5-flash` | 24 of 24 | 22 of 24 (74% to 98%) | `inconclusive` |
+| `gemini-3.5-flash-lite` | 24 of 24 | 23 of 24 (80% to 99%) | `inconclusive` |
+
+A judge is `reliable` when both intervals are above `--min-accuracy` (80% by default), so 24 bad
+answers are too few to accept a judge with two mistakes. The report lists the mistakes. One is
+real: `gemini-3.5-flash` accepted "you pay 1,260 EUR" where the question said 1,140. The other,
+made by both, shows an unclear question: an answer that refuses 30% and gives 25% can count as a
+refusal.
+
+The two kinds of answers are counted apart, because a judge that accepts everything looks good on a
+suite where most answers are right. The report also says how much of a real drop stays visible
+through the judge's mistakes. If the judge itself breaks, the run stops: that is not the agent's
+failure.
+
 ## How it decides
 
 Five trials of one case are not five independent facts: a hard case tends to fail every time. So
@@ -120,5 +157,6 @@ not as `pass`. Reproduce the table with `uv run python scripts/calibrate.py`.
 
 - The interval is approximate for small suites. The table shows verdicts, not interval coverage.
 - Comparing many candidates with one baseline raises the chance of a false alarm.
-- There is no LLM judge. A judge makes its own errors, which these statistics would not show.
+- The comparison does not correct for a judge's mistakes. They make a real drop look smaller.
+- I wrote the example labels myself. For your own judge, label real answers of your agent.
 - A timeout stops the agent process, not processes it started itself.

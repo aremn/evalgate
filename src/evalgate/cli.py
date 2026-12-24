@@ -8,11 +8,19 @@ from collections.abc import Callable
 from pathlib import Path
 
 from evalgate.compare import Verdict, compare
-from evalgate.report import markdown
+from evalgate.judge import Trust, calibrate, load_labels
+from evalgate.report import calibration_markdown, markdown
 from evalgate.runner import load, run_suite, save
 from evalgate.suite import load_suite
 
-EXIT_CODES = {Verdict.PASS: 0, Verdict.REGRESSION: 1, Verdict.INCONCLUSIVE: 3}
+EXIT_CODES = {
+    Verdict.PASS: 0,
+    Verdict.REGRESSION: 1,
+    Verdict.INCONCLUSIVE: 3,
+    Trust.RELIABLE: 0,
+    Trust.UNRELIABLE: 1,
+    Trust.INCONCLUSIVE: 3,
+}
 
 
 def positive(kind: type) -> Callable[[str], float]:
@@ -58,6 +66,13 @@ def _main() -> int:
     comparison.add_argument("baseline", type=Path)
     comparison.add_argument("candidate", type=Path)
     comparison.add_argument("--max-drop", type=share, default=0.05)
+
+    judge = commands.add_parser("judge", help="test a judge on answers that a person has labelled")
+    judge.add_argument("labels", type=Path)
+    judge.add_argument("--min-accuracy", type=share, default=0.8)
+    judge.add_argument("--concurrency", type=positive(int), default=8)
+    judge.add_argument("--timeout", type=positive(float), default=60, help="seconds per answer")
+    judge.add_argument("command", nargs="+", metavar="-- command", help="the judge to test")
     args = parser.parse_args()
 
     if args.name == "run":
@@ -72,6 +87,18 @@ def _main() -> int:
         )
         save(result, args.out)
         return 0
+    if args.name == "judge":
+        calibration = asyncio.run(
+            calibrate(
+                load_labels(args.labels),
+                args.command,
+                concurrency=args.concurrency,
+                timeout_seconds=args.timeout,
+            )
+        )
+        trust = calibration.trust(args.min_accuracy)
+        print(calibration_markdown(calibration, trust))
+        return EXIT_CODES[trust]
     candidate = load(args.candidate)
     result = compare(load(args.baseline), candidate, max_drop=args.max_drop)
     print(markdown(result, candidate))

@@ -1,0 +1,89 @@
+import sys
+
+import pytest
+from pydantic import ValidationError
+
+from evalgate.judge import JudgeError, Label, Labels, Share, Trust, calibrate
+from evalgate.runner import run_suite
+from evalgate.suite import Suite
+
+AGENT = [sys.executable, "-c", 'print(\'{"output": "fine"}\')']
+
+
+def judge(rule: str) -> list[str]:
+    code = (
+        "import json, sys; r = json.load(sys.stdin); "
+        f"print(json.dumps({{'passed': {rule}, 'reason': 'because'}}))"
+    )
+    return [sys.executable, "-c", code]
+
+
+async def trial(judge, checks=()):
+    case = {"id": "a", "input": "Hi", "checks": list(checks), "judged": ["Is it polite?"]}
+    suite = Suite.model_validate({"cases": [case], "judge": judge})
+    result = await run_suite(suite, AGENT, trials=1, concurrency=1, timeout_seconds=20)
+    return result.cases[0].trials[0]
+
+
+async def test_the_judge_sees_the_question_and_the_answer():
+    rule = "[r['question'], r['input'], r['output']] == ['Is it polite?', 'Hi', 'fine']"
+    assert (await trial(judge(rule))).passed
+
+
+async def test_a_no_from_the_judge_fails_the_trial():
+    assert (await trial(judge("False"))).failures == ["judge: because"]
+
+
+async def test_a_broken_judge_stops_the_run_instead_of_blaming_the_agent():
+    with pytest.raises(JudgeError, match="exited with 1"):
+        await trial([sys.executable, "-c", "raise SystemExit(1)"])
+    with pytest.raises(JudgeError, match="invalid reply"):
+        await trial([sys.executable, "-c", "print('yes')"])
+
+
+async def test_the_judge_is_not_asked_after_a_failed_check():
+    broken = [sys.executable, "-c", "raise SystemExit(1)"]
+    failures = (await trial(broken, [{"type": "contains", "text": "other"}])).failures
+    assert len(failures) == 1
+
+
+def test_questions_need_a_judge():
+    with pytest.raises(ValidationError, match="no judge command"):
+        Suite.model_validate({"cases": [{"id": "a", "input": "x", "judged": ["Good?"]}]})
+
+
+def labels(good: int, bad: int) -> list[Label]:
+    return [
+        Label(question="Good?", input="", output="good" if passed else "bad", passed=passed)
+        for passed in [True] * good + [False] * bad
+    ]
+
+
+@pytest.mark.parametrize(
+    ("rule", "trust", "visible"),
+    [
+        ("r['output'] == 'good'", Trust.RELIABLE, 1.0),
+        ("True", Trust.UNRELIABLE, 0.0),  # accepts everything
+    ],
+)
+async def test_a_judge_must_know_both_good_and_bad_answers(rule, trust, visible):
+    result = await calibrate(labels(20, 20), judge(rule), concurrency=8, timeout_seconds=20)
+    assert result.trust(0.8) == trust
+    assert result.visible_drop == visible
+    assert len(result.mistakes) == 40 - result.good.right - result.bad.right
+
+
+async def test_a_few_labels_prove_nothing():
+    rule = "r['output'] == 'good'"
+    result = await calibrate(labels(3, 3), judge(rule), concurrency=8, timeout_seconds=20)
+    assert result.trust(0.8) == Trust.INCONCLUSIVE
+
+
+def test_labels_need_both_kinds():
+    with pytest.raises(ValidationError, match="both good and bad"):
+        Labels(labels=labels(5, 0))
+
+
+def test_wilson_interval_matches_known_values():
+    assert Share(right=20, total=20).interval == pytest.approx((0.839, 1.0), abs=0.001)
+    assert Share(right=8, total=10).interval == pytest.approx((0.490, 0.943), abs=0.001)

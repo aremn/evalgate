@@ -1,14 +1,14 @@
 """Runs an agent command several times per case and records every trial."""
 
 import asyncio
-import contextlib
 import hashlib
-import json
 import sys
 from pathlib import Path
 
 from pydantic import BaseModel, Field, ValidationError
 
+from evalgate.command import CommandFailed, ask
+from evalgate.judge import judge
 from evalgate.suite import Case, Reply, Suite
 
 
@@ -47,7 +47,7 @@ async def run_suite(
 
     async def run_trial(case: Case) -> Trial:
         async with slots:
-            return await _run_trial(case, command, timeout_seconds)
+            return await _run_trial(suite, case, command, timeout_seconds)
 
     async def run_case(case: Case) -> CaseResult:
         results = await asyncio.gather(*(run_trial(case) for _ in range(trials)))
@@ -59,33 +59,28 @@ async def run_suite(
     return RunResult(suite_hash=suite_hash(suite), cases=cases)
 
 
-async def _run_trial(case: Case, command: list[str], timeout_seconds: float) -> Trial:
+async def _run_trial(suite: Suite, case: Case, command: list[str], timeout_seconds: float) -> Trial:
     """A crash, a timeout or invalid output is a failed trial: users would see a failure too."""
-    process = await asyncio.create_subprocess_exec(
-        *command,
-        stdin=asyncio.subprocess.PIPE,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    request = json.dumps({"input": case.input}).encode()
     try:
-        async with asyncio.timeout(timeout_seconds):
-            stdout, stderr = await process.communicate(request)
-    except TimeoutError:
-        return Trial(failures=[f"no reply in {timeout_seconds:g} s"])
-    finally:  # also when the whole run is cancelled
-        if process.returncode is None:
-            with contextlib.suppress(ProcessLookupError):
-                process.kill()
-            await process.wait()
-    if process.returncode != 0:
-        reason = stderr.decode(errors="replace").strip()[-500:]
-        return Trial(failures=[f"the agent exited with {process.returncode}: {reason}"])
-    try:
-        reply = Reply.model_validate_json(stdout)
+        reply = Reply.model_validate_json(
+            await ask(command, {"input": case.input}, timeout_seconds)
+        )
+    except CommandFailed as error:
+        return Trial(failures=[f"the agent failed: {error}"])
     except ValidationError as error:
         return Trial(failures=[f"invalid reply: {error.errors()[0]['msg']}"])
     failures = [failure for check in case.checks if (failure := check.failure(reply))]
+    if not failures:  # the trial has failed already, so there is nothing to ask a judge
+        for question in case.judged:
+            opinion = await judge(
+                suite.judge,
+                question=question,
+                input=case.input,
+                output=reply.output,
+                timeout_seconds=timeout_seconds,
+            )
+            if not opinion.passed:
+                failures.append(f"judge: {opinion.reason}")
     return Trial(failures=failures, reply=reply)
 
 
