@@ -7,6 +7,8 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+import yaml
+
 from evalgate.compare import Verdict, compare
 from evalgate.judge import Trust, calibrate, load_labels
 from evalgate.report import calibration_markdown, markdown
@@ -45,7 +47,7 @@ def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")  # Windows redirects in a local encoding
     try:
         sys.exit(_main())
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, yaml.YAMLError) as error:
         # Python would exit with 1, which means a regression here.
         print(f"evalgate: {error}", file=sys.stderr)
         sys.exit(2)

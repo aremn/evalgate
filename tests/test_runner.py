@@ -115,11 +115,14 @@ async def test_cancelled_run_stops_the_agents(tmp_path):
     [
         ["compare", "missing.json", "missing.json"],
         ["compare", "a.json", "b.json", "--max-drop", "nan"],
+        ["run", "broken.yaml", "--out", "x.json", "--", "x"],
+        ["judge", "broken.yaml", "--", "x"],
         ["run", str(EXAMPLES / "suite.yaml"), "--out", "x.json", "--concurrency", "0", "--", "x"],
         ["run", str(EXAMPLES / "suite.yaml"), "--out", "x.json", "--trials", "0", "--", "x"],
     ],
 )
 def test_mistakes_on_the_command_line_are_not_a_regression(args, tmp_path):
+    (tmp_path / "broken.yaml").write_text("input: Error: order not found")
     command = [sys.executable, "-c", "from evalgate.cli import main; main()", *args]
     result = subprocess.run(command, capture_output=True, text=True, cwd=tmp_path, timeout=20)
     assert result.returncode == 2
