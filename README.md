@@ -176,4 +176,4 @@ not as `pass`. Reproduce the table with `uv run python scripts/calibrate.py`.
 - Comparing many candidates with one baseline raises the chance of a false alarm.
 - The comparison does not correct for a judge's mistakes. They make a real drop look smaller.
 - I wrote the example labels myself. For your own judge, label real answers of your agent.
-- A timeout stops the agent process, not processes it started itself.
+- A timeout stops the agent and its child processes, but not one whose parent has already exited.

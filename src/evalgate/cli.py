@@ -42,6 +42,7 @@ def share(text: str) -> float:
 
 
 def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")  # Windows redirects in a local encoding
     try:
         sys.exit(_main())
     except (OSError, ValueError) as error:

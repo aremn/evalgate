@@ -1,6 +1,7 @@
 import asyncio
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -78,6 +79,15 @@ def test_checks(check, passed):
 def test_mistakes_in_a_suite_are_rejected(case):
     with pytest.raises(ValidationError):
         Suite.model_validate({"cases": [{"id": "a", "input": "x", **case}]})
+
+
+async def test_timeout_stops_the_children_of_the_agent():
+    child = "import time; time.sleep(30)"
+    code = f"import subprocess,sys; subprocess.run([sys.executable, '-c', {child!r}])"
+    start = time.monotonic()
+    result = await trial(code, seconds=1)
+    assert "no reply in 1 s" in result.failures[0]
+    assert time.monotonic() - start < 10
 
 
 async def test_cancelled_run_stops_the_agents(tmp_path):
