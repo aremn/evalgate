@@ -44,6 +44,10 @@ def compare(
     if baseline.suite_hash != candidate.suite_hash:
         raise ValueError("The runs used different suites. Run the baseline again.")
 
+    if [len(c.trials) for c in baseline.cases] != [len(c.trials) for c in candidate.cases]:
+        # With 1 trial against 5, the same agent would look worse far more often than alpha.
+        raise ValueError("The runs used different numbers of trials. Run the baseline again.")
+
     before = {case.id: case.pass_rate for case in baseline.cases}
     changes = [CaseChange(case.id, before[case.id], case.pass_rate) for case in candidate.cases]
     differences = np.array([change.candidate - change.baseline for change in changes])

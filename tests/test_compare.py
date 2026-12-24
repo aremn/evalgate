@@ -21,6 +21,11 @@ def run(*passes, trials=5, critical=False, suite="s"):
     return RunResult(suite_hash=suite, cases=cases)
 
 
+def test_runs_with_different_numbers_of_trials_are_not_compared():
+    with pytest.raises(ValueError, match="numbers of trials"):
+        compare(run(1, 1, trials=1), run(5, 5, trials=5))
+
+
 def test_equal_runs_pass_only_if_the_suite_is_large_enough():
     large = run(*[5] * 80)
     result = compare(large, large)

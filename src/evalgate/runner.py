@@ -1,12 +1,13 @@
 """Runs an agent command several times per case and records every trial."""
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import sys
 from pathlib import Path
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from evalgate.suite import Case, Reply, Suite
 
@@ -23,7 +24,7 @@ class Trial(BaseModel):
 class CaseResult(BaseModel):
     id: str
     critical: bool
-    trials: list[Trial]
+    trials: list[Trial] = Field(min_length=1)
 
     @property
     def pass_rate(self) -> float:
@@ -71,9 +72,12 @@ async def _run_trial(case: Case, command: list[str], timeout_seconds: float) -> 
         async with asyncio.timeout(timeout_seconds):
             stdout, stderr = await process.communicate(request)
     except TimeoutError:
-        process.kill()
-        await process.wait()
         return Trial(failures=[f"no reply in {timeout_seconds:g} s"])
+    finally:  # also when the whole run is cancelled
+        if process.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                process.kill()
+            await process.wait()
     if process.returncode != 0:
         reason = stderr.decode(errors="replace").strip()[-500:]
         return Trial(failures=[f"the agent exited with {process.returncode}: {reason}"])

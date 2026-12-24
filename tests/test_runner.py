@@ -1,3 +1,4 @@
+import asyncio
 import subprocess
 import sys
 from pathlib import Path
@@ -60,7 +61,7 @@ def test_checks(check, passed):
     reply = Reply.model_validate(
         {
             "output": "Your order 7 is shipped",
-            "tool_calls": [{"name": "get", "arguments": {"id": 7, "full": True}}],
+            "tool_calls": [{"name": "get", "arguments": {"id": 7, "full": True}, "id": "x"}],
         }
     )
     assert (suite(check).cases[0].checks[0].failure(reply) is None) is passed
@@ -77,6 +78,42 @@ def test_checks(check, passed):
 def test_mistakes_in_a_suite_are_rejected(case):
     with pytest.raises(ValidationError):
         Suite.model_validate({"cases": [{"id": "a", "input": "x", **case}]})
+
+
+async def test_cancelled_run_stops_the_agents(tmp_path):
+    started, survived = tmp_path / "started", tmp_path / "survived"
+    code = (
+        "import pathlib,sys,time; pathlib.Path(sys.argv[1]).touch(); time.sleep(2);"
+        "pathlib.Path(sys.argv[2]).touch()"
+    )
+    command = [sys.executable, "-c", code, str(started), str(survived)]
+    checks = {"type": "contains", "text": "ok"}
+    running = asyncio.create_task(
+        run_suite(suite(checks), command, trials=1, concurrency=1, timeout_seconds=20)
+    )
+    while not started.exists():  # noqa: ASYNC110 - another process creates it
+        await asyncio.sleep(0.05)
+    running.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await running
+    await asyncio.sleep(2.5)
+    assert not survived.exists()
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["compare", "missing.json", "missing.json"],
+        ["compare", "a.json", "b.json", "--max-drop", "nan"],
+        ["run", str(EXAMPLES / "suite.yaml"), "--out", "x.json", "--concurrency", "0", "--", "x"],
+        ["run", str(EXAMPLES / "suite.yaml"), "--out", "x.json", "--trials", "0", "--", "x"],
+    ],
+)
+def test_mistakes_on_the_command_line_are_not_a_regression(args, tmp_path):
+    command = [sys.executable, "-c", "from evalgate.cli import main; main()", *args]
+    result = subprocess.run(command, capture_output=True, text=True, cwd=tmp_path, timeout=20)
+    assert result.returncode == 2
+    assert "Traceback" not in result.stderr
 
 
 def test_command_line_finds_the_regression_in_the_example(tmp_path):

@@ -2,7 +2,9 @@
 
 import argparse
 import asyncio
+import math
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 from evalgate.compare import Verdict, compare
@@ -13,22 +15,49 @@ from evalgate.suite import load_suite
 EXIT_CODES = {Verdict.PASS: 0, Verdict.REGRESSION: 1, Verdict.INCONCLUSIVE: 3}
 
 
+def positive(kind: type) -> Callable[[str], float]:
+    def parse(text: str) -> float:
+        value = kind(text)
+        if not 0 < value < math.inf:
+            raise ValueError
+        return value
+
+    parse.__name__ = f"positive {kind.__name__}"
+    return parse
+
+
+def share(text: str) -> float:
+    value = float(text)
+    if not 0 <= value <= 1:
+        raise ValueError
+    return value
+
+
 def main() -> None:
+    try:
+        sys.exit(_main())
+    except (OSError, ValueError) as error:
+        # Python would exit with 1, which means a regression here.
+        print(f"evalgate: {error}", file=sys.stderr)
+        sys.exit(2)
+
+
+def _main() -> int:
     parser = argparse.ArgumentParser(prog="evalgate", description=__doc__)
     commands = parser.add_subparsers(dest="name", required=True)
 
     run = commands.add_parser("run", help="run an agent on a suite")
     run.add_argument("suite", type=Path)
     run.add_argument("--out", type=Path, required=True)
-    run.add_argument("--trials", type=int, default=5)
-    run.add_argument("--concurrency", type=int, default=8)
-    run.add_argument("--timeout", type=float, default=60, help="seconds per trial")
+    run.add_argument("--trials", type=positive(int), default=5)
+    run.add_argument("--concurrency", type=positive(int), default=8)
+    run.add_argument("--timeout", type=positive(float), default=60, help="seconds per trial")
     run.add_argument("command", nargs="+", metavar="-- command", help="the agent to run")
 
     comparison = commands.add_parser("compare", help="compare a candidate with a baseline")
     comparison.add_argument("baseline", type=Path)
     comparison.add_argument("candidate", type=Path)
-    comparison.add_argument("--max-drop", type=float, default=0.05)
+    comparison.add_argument("--max-drop", type=share, default=0.05)
     args = parser.parse_args()
 
     if args.name == "run":
@@ -42,8 +71,8 @@ def main() -> None:
             )
         )
         save(result, args.out)
-        return
+        return 0
     candidate = load(args.candidate)
     result = compare(load(args.baseline), candidate, max_drop=args.max_drop)
     print(markdown(result, candidate))
-    sys.exit(EXIT_CODES[result.verdict])
+    return EXIT_CODES[result.verdict]

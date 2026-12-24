@@ -15,6 +15,8 @@ is true:
 | `regression` | The drop is larger than chance explains, or a critical case failed. | 1 |
 | `inconclusive` | The suite is too small to tell. | 3 |
 
+Exit code 2 means that the comparison itself failed, for example because a file is missing.
+
 The third verdict matters: "no significant difference" on ten cases does not mean "no difference".
 
 ## Example

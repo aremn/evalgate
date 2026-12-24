@@ -12,13 +12,13 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-class ToolCall(Strict):
+class ToolCall(BaseModel):
     name: str
     arguments: dict[str, Any] = {}
 
 
 class Reply(BaseModel):
-    """What the agent prints. Extra fields are allowed and ignored."""
+    """What the agent prints. Extra fields are ignored, here and in the tool calls."""
 
     output: str
     tool_calls: list[ToolCall] = []

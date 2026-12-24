@@ -25,8 +25,10 @@ def markdown(comparison: Comparison, candidate: RunResult) -> str:
             "| --- | --- | --- | --- |",
         ]
         for change in sorted(changed, key=lambda c: c.candidate - c.baseline):
-            failure = failures[change.id].replace("|", "\\|").replace("\n", " ")
-            lines.append(
-                f"| {change.id} | {change.baseline:.0%} | {change.candidate:.0%} | {failure} |"
-            )
+            name, failure = _cell(change.id), _cell(failures[change.id])
+            lines.append(f"| {name} | {change.baseline:.0%} | {change.candidate:.0%} | {failure} |")
     return "\n".join(lines)
+
+
+def _cell(text: str) -> str:
+    return " ".join(text.split()).replace("|", "\\|")
