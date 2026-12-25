@@ -143,5 +143,9 @@ class _Loader(yaml.SafeLoader):
         return super().construct_mapping(node, deep)
 
 
+def load_yaml(path: Path) -> object:
+    return yaml.load(path.read_text(encoding="utf-8"), _Loader)
+
+
 def load_suite(path: Path) -> Suite:
-    return Suite.model_validate(yaml.load(path.read_text(encoding="utf-8"), _Loader))
+    return Suite.model_validate(load_yaml(path))

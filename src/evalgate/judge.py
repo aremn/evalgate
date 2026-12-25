@@ -9,11 +9,10 @@ import math
 from enum import StrEnum
 from pathlib import Path
 
-import yaml
 from pydantic import Field, ValidationError, model_validator
 
 from evalgate.command import CommandFailed, ask
-from evalgate.suite import Strict
+from evalgate.suite import Strict, load_yaml
 
 
 class JudgeError(ValueError):
@@ -87,7 +86,7 @@ class Calibration(Strict):
 
 
 def load_labels(path: Path) -> list[Label]:
-    return Labels.model_validate(yaml.safe_load(path.read_text(encoding="utf-8"))).labels
+    return Labels.model_validate(load_yaml(path)).labels
 
 
 async def judge(

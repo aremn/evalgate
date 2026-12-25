@@ -1,9 +1,10 @@
 import sys
 
 import pytest
+import yaml
 from pydantic import ValidationError
 
-from evalgate.judge import JudgeError, Label, Labels, Share, Trust, calibrate
+from evalgate.judge import JudgeError, Label, Labels, Share, Trust, calibrate, load_labels
 from evalgate.runner import run_suite
 from evalgate.suite import Suite
 
@@ -82,6 +83,17 @@ async def test_a_few_labels_prove_nothing():
 def test_labels_need_both_kinds():
     with pytest.raises(ValidationError, match="both good and bad"):
         Labels(labels=labels(5, 0))
+
+
+def test_repeated_passed_cannot_reverse_a_human_label(tmp_path):
+    path = tmp_path / "labels.yaml"
+    path.write_text(
+        "labels:\n"
+        "  - {question: 'Good?', input: x, output: good, passed: true, passed: false}\n"
+        "  - {question: 'Good?', input: y, output: good, passed: true}\n"
+    )
+    with pytest.raises(yaml.YAMLError, match="repeated keys.*passed"):
+        load_labels(path)
 
 
 def test_wilson_interval_matches_known_values():
