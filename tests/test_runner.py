@@ -48,6 +48,21 @@ async def test_broken_agent_is_a_failed_trial(code, failure):
     assert failure in (await trial(code, seconds=1 if "sleep" in code else 20)).failures[0]
 
 
+@pytest.mark.parametrize(
+    ("fields", "key"),
+    [
+        ('"tool_calls":[{"name":"refund"}],"tool_calls":[]', "tool_calls"),
+        ('"tool_calls":[{"name":"get","arguments":{"items":[{"id":2,"id":1}]}}]', "id"),
+    ],
+)
+async def test_repeated_json_keys_cannot_hide_a_tool_call_or_argument(fields, key):
+    reply = '{"output":"Which order?",' + fields + "}"
+    result = await trial(f"print({reply!r})", {"type": "never_calls", "tool": "refund"})
+    assert not result.passed
+    assert f"repeated key: {key!r}" in result.failures[0]
+    assert result.reply is None
+
+
 @pytest.mark.parametrize("amount", ["NaN", "Infinity", "-Infinity", "1e999"])
 async def test_non_finite_tool_arguments_fail_the_trial(amount):
     reply = (

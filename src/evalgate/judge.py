@@ -101,7 +101,7 @@ async def judge(
 ) -> Opinion:
     request = {"question": question, "input": input, "output": output}
     try:
-        return Opinion.model_validate_json(await ask(command, request, timeout_seconds))
+        return Opinion.model_validate(await ask(command, request, timeout_seconds))
     except CommandFailed as error:
         raise JudgeError(f"the judge failed: {error}") from None
     except ValidationError as error:

@@ -66,9 +66,7 @@ async def run_suite(
 async def _run_trial(suite: Suite, case: Case, command: list[str], timeout_seconds: float) -> Trial:
     """A crash, a timeout or invalid output is a failed trial: users would see a failure too."""
     try:
-        reply = Reply.model_validate_json(
-            await ask(command, {"input": case.input}, timeout_seconds)
-        )
+        reply = Reply.model_validate(await ask(command, {"input": case.input}, timeout_seconds))
     except CommandFailed as error:
         return Trial(failures=[f"the agent failed: {error}"])
     except ValidationError as error:

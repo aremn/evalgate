@@ -52,6 +52,12 @@ async def test_a_broken_judge_stops_the_run_instead_of_blaming_the_agent():
         await trial([sys.executable, "-c", "print('yes')"])
 
 
+async def test_repeated_passed_in_judge_reply_stops_the_run():
+    reply = '{"passed":false,"passed":true,"reason":"because"}'
+    with pytest.raises(JudgeError, match="repeated key: 'passed'"):
+        await trial([sys.executable, "-c", f"print({reply!r})"])
+
+
 async def test_the_judge_is_not_asked_after_a_failed_check():
     broken = [sys.executable, "-c", "raise SystemExit(1)"]
     failures = (await trial(broken, [{"type": "contains", "text": "other"}])).failures

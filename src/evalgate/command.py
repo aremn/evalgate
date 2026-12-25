@@ -12,7 +12,17 @@ class CommandFailed(Exception):
     pass
 
 
-async def ask(command: list[str], request: dict[str, Any], timeout_seconds: float) -> bytes:
+def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    # A second tool_calls or passed would silently overwrite the first.
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"repeated key: {key!r}")
+        result[key] = value
+    return result
+
+
+async def ask(command: list[str], request: dict[str, Any], timeout_seconds: float) -> object:
     process = await asyncio.create_subprocess_exec(
         *command,
         stdin=asyncio.subprocess.PIPE,
@@ -31,7 +41,10 @@ async def ask(command: list[str], request: dict[str, Any], timeout_seconds: floa
     if process.returncode != 0:
         reason = stderr.decode(errors="replace").strip()[-500:]
         raise CommandFailed(f"exited with {process.returncode}: {reason}")
-    return stdout
+    try:
+        return json.loads(stdout.decode(), object_pairs_hook=_unique_keys)
+    except (ValueError, RecursionError) as error:
+        raise CommandFailed(f"invalid reply: {error}") from None
 
 
 def _kill_tree(pid: int) -> None:
