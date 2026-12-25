@@ -63,7 +63,10 @@ class Share(Strict):
         z, n, p = 1.96, self.total, self.rate
         middle = (p + z * z / (2 * n)) / (1 + z * z / n)
         half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
-        return middle - half, middle + half
+        # Keep exact endpoints: even one rounding error can change trust at 0% or 100%.
+        low = 0.0 if self.right == 0 else middle - half
+        high = 1.0 if self.right == n else middle + half
+        return low, high
 
 
 class Calibration(Strict):

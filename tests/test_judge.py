@@ -4,7 +4,16 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from evalgate.judge import JudgeError, Label, Labels, Share, Trust, calibrate, load_labels
+from evalgate.judge import (
+    Calibration,
+    JudgeError,
+    Label,
+    Labels,
+    Share,
+    Trust,
+    calibrate,
+    load_labels,
+)
 from evalgate.runner import run_suite
 from evalgate.suite import Suite
 
@@ -94,6 +103,16 @@ def test_repeated_passed_cannot_reverse_a_human_label(tmp_path):
     )
     with pytest.raises(yaml.YAMLError, match="repeated keys.*passed"):
         load_labels(path)
+
+
+@pytest.mark.parametrize(
+    ("right", "total", "minimum", "expected"),
+    [(6, 6, 1.0, Trust.INCONCLUSIVE), (0, 5, 0.0, Trust.RELIABLE)],
+)
+def test_rounding_does_not_change_trust_at_extreme_thresholds(right, total, minimum, expected):
+    share = Share(right=right, total=total)
+    result = Calibration(good=share, bad=share, mistakes=[])
+    assert result.trust(minimum) == expected
 
 
 def test_wilson_interval_matches_known_values():
