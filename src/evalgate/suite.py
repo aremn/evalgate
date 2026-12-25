@@ -1,20 +1,42 @@
 """Test cases and the checks an agent's reply must pass."""
 
+import math
 import re
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    field_validator,
+    model_validator,
+)
 
 
 class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+def _finite(value: JsonValue) -> JsonValue:
+    # Non-finite numbers would silently become null in the saved run and suite hash.
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ValueError("tool arguments must contain only finite numbers")
+    if isinstance(value, (dict, list)):
+        for item in value.values() if isinstance(value, dict) else value:
+            _finite(item)
+    return value
+
+
+Arguments = dict[str, Annotated[JsonValue, AfterValidator(_finite)]]
+
+
 class ToolCall(BaseModel):
     name: str
-    arguments: dict[str, Any] = {}
+    arguments: Arguments = {}
 
 
 class Reply(BaseModel):
@@ -68,7 +90,7 @@ class Calls(Strict):
 
     type: Literal["calls"]
     tool: str
-    arguments: dict[str, JsonValue] = {}  # YAML also has dates, which no agent can send
+    arguments: Arguments = {}
 
     def failure(self, reply: Reply) -> str | None:
         for call in reply.tool_calls:

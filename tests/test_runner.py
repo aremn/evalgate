@@ -48,6 +48,18 @@ async def test_broken_agent_is_a_failed_trial(code, failure):
     assert failure in (await trial(code, seconds=1 if "sleep" in code else 20)).failures[0]
 
 
+@pytest.mark.parametrize("amount", ["NaN", "Infinity", "-Infinity", "1e999"])
+async def test_non_finite_tool_arguments_fail_the_trial(amount):
+    reply = (
+        '{"output":"refunded","tool_calls":[{"name":"refund",'
+        '"arguments":{"items":[{"amount":' + amount + "}]}}]}"
+    )
+    result = await trial(f"print({reply!r})", {"type": "calls", "tool": "refund"})
+    assert not result.passed
+    assert "invalid reply" in result.failures[0]
+    assert result.reply is None
+
+
 @pytest.mark.parametrize(
     ("check", "passed"),
     [
@@ -79,6 +91,7 @@ def test_checks(check, passed):
         {"checks": [{"type": "matches", "pattern": "("}]},
         {"checks": [{"type": "contains", "txt": "typo"}]},
         {"checks": [{"type": "calls", "tool": "get", "arguments": {"day": date(2026, 12, 24)}}]},
+        {"checks": [{"type": "calls", "tool": "refund", "arguments": {"amount": float("inf")}}]},
     ],
 )
 def test_mistakes_in_a_suite_are_rejected(case):
