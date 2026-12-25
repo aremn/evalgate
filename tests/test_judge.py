@@ -14,6 +14,7 @@ from evalgate.judge import (
     calibrate,
     load_labels,
 )
+from evalgate.report import calibration_markdown
 from evalgate.runner import run_suite
 from evalgate.suite import Suite
 
@@ -113,6 +114,20 @@ def test_rounding_does_not_change_trust_at_extreme_thresholds(right, total, mini
     share = Share(right=right, total=total)
     result = Calibration(good=share, bad=share, mistakes=[])
     assert result.trust(minimum) == expected
+
+
+@pytest.mark.parametrize(("right", "total", "low"), [(23, 24, "79.8%"), (60, 67, "80.0%")])
+def test_report_identifies_which_interval_straddles_the_threshold(right, total, low):
+    result = Calibration(
+        good=Share(right=24, total=24), bad=Share(right=right, total=total), mistakes=[]
+    )
+    report = calibration_markdown(result, 0.8)
+    assert "Verdict at 80%" in report
+    assert "| good | 24 of 24 | 86.2% to 100.0% | reliable |" in report
+    bad = next(line for line in report.splitlines() if line.startswith("| bad |"))
+    assert f"| {right} of {total} | {low} to " in bad
+    assert bad.endswith("| inconclusive |")
+    assert "## judge: reliable" in calibration_markdown(result, 0.79)
 
 
 def test_wilson_interval_matches_known_values():

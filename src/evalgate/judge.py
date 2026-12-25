@@ -68,6 +68,12 @@ class Share(Strict):
         high = 1.0 if self.right == n else middle + half
         return low, high
 
+    def trust(self, minimum: float) -> Trust:
+        low, high = self.interval
+        if high < minimum:
+            return Trust.UNRELIABLE
+        return Trust.RELIABLE if low >= minimum else Trust.INCONCLUSIVE
+
 
 class Calibration(Strict):
     good: Share
@@ -75,12 +81,10 @@ class Calibration(Strict):
     mistakes: list[tuple[Label, str]]
 
     def trust(self, minimum: float) -> Trust:
-        intervals = self.good.interval, self.bad.interval
-        if any(high < minimum for _, high in intervals):
+        verdicts = {self.good.trust(minimum), self.bad.trust(minimum)}
+        if Trust.UNRELIABLE in verdicts:
             return Trust.UNRELIABLE
-        if all(low >= minimum for low, _ in intervals):
-            return Trust.RELIABLE
-        return Trust.INCONCLUSIVE
+        return Trust.INCONCLUSIVE if Trust.INCONCLUSIVE in verdicts else Trust.RELIABLE
 
     @property
     def visible_drop(self) -> float:

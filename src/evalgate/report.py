@@ -1,5 +1,5 @@
 from evalgate.compare import Comparison
-from evalgate.judge import Calibration, Trust
+from evalgate.judge import Calibration
 from evalgate.runner import RunResult
 
 
@@ -32,12 +32,19 @@ def markdown(comparison: Comparison, candidate: RunResult) -> str:
     return "\n".join(lines)
 
 
-def calibration_markdown(result: Calibration, trust: Trust) -> str:
-    lines = [f"## judge: {trust}", "", "| Answers | Judged correctly | 95% interval |"]
-    lines.append("| --- | --- | --- |")
+def calibration_markdown(result: Calibration, minimum: float) -> str:
+    lines = [
+        f"## judge: {result.trust(minimum)}",
+        "",
+        f"| Answers | Judged correctly | 95% interval | Verdict at {minimum * 100:g}% |",
+        "| --- | --- | --- | --- |",
+    ]
     for name, share in (("good", result.good), ("bad", result.bad)):
         low, high = share.interval
-        lines.append(f"| {name} | {share.right} of {share.total} | {low:.0%} to {high:.0%} |")
+        lines.append(
+            f"| {name} | {share.right} of {share.total} | {low:.1%} to {high:.1%} "
+            f"| {share.trust(minimum)} |"
+        )
     drop = 10 * result.visible_drop
     lines += ["", f"With these mistakes a real 10-point drop would look like {drop:.1f} points."]
     if result.mistakes:

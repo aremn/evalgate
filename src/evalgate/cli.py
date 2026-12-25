@@ -100,7 +100,7 @@ def _main() -> int:
             )
         )
         trust = calibration.trust(args.min_accuracy)
-        print(calibration_markdown(calibration, trust))
+        print(calibration_markdown(calibration, args.min_accuracy))
         return EXIT_CODES[trust]
     candidate = load(args.candidate)
     result = compare(load(args.baseline), candidate, max_drop=args.max_drop)
