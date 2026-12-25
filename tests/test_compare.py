@@ -78,6 +78,17 @@ def test_report_escapes_table_syntax():
     assert "| c0 |" not in text
 
 
+def test_report_explains_critical_failure_even_when_pass_rate_is_unchanged():
+    before, after = run(4, 4, 5), run(4, 4, 5)
+    for result in (before, after):
+        result.cases[0].critical = result.cases[2].critical = True
+    after.cases[0].trials[-1].failures = ["refund was called"]
+    text = markdown(compare(before, after), after)
+    assert "| c0 | 80% | 80% | refund was called |" in text
+    assert "| c1 |" not in text
+    assert "| c2 |" not in text
+
+
 def test_runs_with_different_cases_are_not_compared():
     other = run(5, 5)
     other.cases[1].id = "renamed"

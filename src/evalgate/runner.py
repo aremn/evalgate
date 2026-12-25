@@ -30,6 +30,10 @@ class CaseResult(BaseModel):
     def pass_rate(self) -> float:
         return sum(trial.passed for trial in self.trials) / len(self.trials)
 
+    @property
+    def critical_failure(self) -> bool:
+        return self.critical and self.pass_rate < 1
+
 
 class RunResult(BaseModel):
     suite_hash: str

@@ -14,8 +14,9 @@ def markdown(comparison: Comparison, candidate: RunResult) -> str:
         f"(95% interval {comparison.low:+.1%} to {comparison.high:+.1%}, "
         f"p = {comparison.p_value:.3f}, {len(comparison.changes)} cases)",
     ]
-    changed = [c for c in comparison.changes if c.baseline != c.candidate]
-    if changed:
+    broken = {case.id for case in candidate.cases if case.critical_failure}
+    rows = [c for c in comparison.changes if c.baseline != c.candidate or c.id in broken]
+    if rows:
         failures = {
             case.id: next((t.failures[0] for t in case.trials if t.failures), "")
             for case in candidate.cases
@@ -25,7 +26,7 @@ def markdown(comparison: Comparison, candidate: RunResult) -> str:
             "| Case | Baseline | Candidate | Example failure |",
             "| --- | --- | --- | --- |",
         ]
-        for change in sorted(changed, key=lambda c: c.candidate - c.baseline):
+        for change in sorted(rows, key=lambda c: c.candidate - c.baseline):
             name, failure = _cell(change.id), _cell(failures[change.id])
             lines.append(f"| {name} | {change.baseline:.0%} | {change.candidate:.0%} | {failure} |")
     return "\n".join(lines)

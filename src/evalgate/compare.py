@@ -58,7 +58,7 @@ def compare(
     p_value = drop_p_value(differences, rng)
     low, high = interval(differences, rng, alpha)
 
-    broken = [case.id for case in candidate.cases if case.critical and case.pass_rate < 1]
+    broken = [case.id for case in candidate.cases if case.critical_failure]
     if broken:
         verdict, reason = Verdict.REGRESSION, f"critical cases failed: {', '.join(broken)}"
     elif p_value < alpha:
